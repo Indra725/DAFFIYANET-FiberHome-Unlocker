@@ -51,14 +51,25 @@ def mac_last6(mac):
         return None
     return norm.replace(":", "")[-6:]
 
-def parse_arp_table(text, ip):
+def parse_arp_table(text, ip, interface_ip=None):
     """Cari MAC untuk IP persis di output ARP (Windows `arp -a`,
     Linux `ip neigh` / `arp -n`). Kembalikan MAC ternormalisasi
-    atau None. Baris broadcast/multicast dan MAC nol diabaikan."""
+    atau None. Baris broadcast/multicast dan MAC nol diabaikan.
+
+    interface_ip: IP komputer pada interface terpilih (LAN/WIRELESS).
+    Output `arp -a` Windows berkelompok per interface
+    ("Interface: 192.168.1.10 --- 0x..."); entri dari kelompok
+    interface itu diprioritaskan."""
     if not text or not ip:
         return None
     ip_re = re.compile(r"(?<![\d.])" + re.escape(ip.strip()) + r"(?![\d.])")
+    candidates = []  # (dari_interface_terpilih, mac)
+    current_interface_ip = None
     for line in text.splitlines():
+        m = re.match(r"\s*Interface:\s*([\d.]+)", line)
+        if m:
+            current_interface_ip = m.group(1)
+            continue
         if not ip_re.search(line):
             continue
         mac = normalize_mac_text(line)
@@ -68,15 +79,20 @@ def parse_arp_table(text, ip):
             continue
         if mac.startswith("01:00:5E"):  # multicast IPv4
             continue
-        return mac
-    return None
+        candidates.append(
+            (bool(interface_ip
+                  and current_interface_ip == interface_ip), mac))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda c: c[0], reverse=True)
+    return candidates[0][1]
 
 def _arp_commands():
     if sys.platform.startswith("win"):
         return [["arp", "-a"]]
     return [["ip", "neigh", "show"], ["arp", "-n"]]
 
-def detect_mac(ip, runner=None):
+def detect_mac(ip, runner=None, interface_ip=None):
     """Baca MAC ONT dari tabel ARP sistem untuk IP tersebut.
 
     Mengembalikan dict {mac, mac_6_digit_terakhir, sumber, catatan}.
@@ -91,7 +107,7 @@ def detect_mac(ip, runner=None):
             out = runner(cmd)
         except Exception:
             continue
-        mac = parse_arp_table(out, ip)
+        mac = parse_arp_table(out, ip, interface_ip=interface_ip)
         if mac:
             return {"mac": mac, "mac_6_digit_terakhir": mac_last6(mac),
                     "sumber": " ".join(cmd),

@@ -40,14 +40,20 @@ def status_from_exit_code(rc):
 
 
 def build_command(ip, mac=None, username="", confirm=True,
-                  platform=None, python_exe=None):
+                  platform=None, python_exe=None, method="lan"):
     """Susun perintah subprocess. Password tidak pernah masuk sini.
 
     Mengembalikan (cmd_list, catatan) — catatan menjelaskan jalur
     yang dipakai (BAT di Windows / fallback runner di platform lain).
+    method: 'lan' (Ethernet) atau 'wireless' (Wi-Fi), diteruskan ke
+    BAT/runner sebagai --method.
     """
+    if method not in ("lan", "wireless"):
+        raise ValueError("Metode koneksi tidak dikenal: %r "
+                         "(pilih lan/wireless)" % (method,))
     platform = platform if platform is not None else sys.platform
-    args = ["--ip", ip, "--username", username, "--password-stdin"]
+    args = ["--ip", ip, "--username", username, "--password-stdin",
+            "--method", method]
     if mac:
         args += ["--mac", mac]
     if confirm:
@@ -67,7 +73,7 @@ def build_command(ip, mac=None, username="", confirm=True,
 
 def run_unlock_executor(ip, mac=None, username="", password="",
                         confirm=True, on_line=None, popen_factory=None,
-                        platform=None):
+                        platform=None, method="lan"):
     """Jalankan BAT/runner, stream log baris demi baris, kembalikan
     dict {status, exit_code, perintah, baris_log}.
 
@@ -77,7 +83,8 @@ def run_unlock_executor(ip, mac=None, username="", password="",
     """
     on_line = on_line or (lambda line: None)
     cmd, catatan = build_command(ip, mac=mac, username=username,
-                                 confirm=confirm, platform=platform)
+                                 confirm=confirm, platform=platform,
+                                 method=method)
     lines = []
     q = queue.Queue()
 

@@ -26,6 +26,7 @@ Alur nyata yang dijalankan modul ini:
 """
 import argparse
 import getpass
+import inspect
 import json
 import pathlib
 import re
@@ -36,6 +37,8 @@ from engine import detect_from_banner
 from logger import get_logger
 from telnet_client import TelnetClient, TelnetError
 from fiberhome import detect_mac
+from network import (METHODS, METHOD_LABEL, check_connectivity,
+                     choose_interface, detect_interfaces)
 
 PROFILES_PATH = pathlib.Path(__file__).with_name("unlock_profiles.json")
 MAC_RE = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
@@ -86,11 +89,33 @@ def normalize_mac(mac):
 
 
 class UnlockRunner:
-    def __init__(self, client_factory=None, logger=None):
-        # client_factory(ip) -> objek dengan connect/login/send_line/
-        # read_available/close (TelnetClient atau fake untuk test).
-        self._factory = client_factory or (lambda ip: TelnetClient(ip))
+    def __init__(self, client_factory=None, logger=None,
+                 interface_detector=None, connectivity_checker=None,
+                 mac_detector=None):
+        # client_factory(ip, source_address) -> objek dengan
+        # connect/login/send_line/read_available/close (TelnetClient
+        # atau fake untuk test). Factory lama satu argumen (ip) tetap
+        # diterima.
+        self._factory = client_factory or (
+            lambda ip, source=None: TelnetClient(
+                ip, source_address=source))
         self.logger = logger or get_logger("daffiyanet.unlock")
+        # Injeksi untuk test; default membaca sistem sungguhan.
+        self._detect_interfaces = interface_detector or detect_interfaces
+        self._check_connectivity = connectivity_checker or check_connectivity
+        self._detect_mac = mac_detector or detect_mac
+
+    def _make_client(self, ip, source_address):
+        try:
+            params = inspect.signature(self._factory).parameters
+            accepts_source = len(params) >= 2 or any(
+                p.kind == inspect.Parameter.VAR_POSITIONAL
+                for p in params.values())
+        except (TypeError, ValueError):
+            accepts_source = False
+        if accepts_source:
+            return self._factory(ip, source_address)
+        return self._factory(ip)
 
     def _step(self, steps, name, status, detail=""):
         steps.append({"langkah": name, "status": status, "detail": detail})
@@ -98,7 +123,8 @@ class UnlockRunner:
 
     def run(self, ip, mac=None, username="", password="",
             config_path=None, backup_dir=None, confirm=False,
-            profiles=None, target="IDN_XL"):
+            profiles=None, target="IDN_XL", method=None,
+            interfaces=None):
         steps = []
         result = {
             "status": "GAGAL", "target": target, "ip": ip,
@@ -106,6 +132,8 @@ class UnlockRunner:
             "firmware_terdeteksi": None, "preconfig_terdeteksi": None,
             "profil": None, "backup": None, "perintah_dikirim": [],
             "permanen": False, "langkah": steps, "alasan": "",
+            "metode_koneksi": method, "interface_terpilih": None,
+            "ip_komputer": None, "konektivitas": None,
         }
         if password:
             self.logger._redact.add_secret(password)
@@ -121,10 +149,57 @@ class UnlockRunner:
             self._step(steps, "deteksi_input", "GAGAL", result["alasan"])
             return result
         ip = ip.strip(); result["ip"] = ip
+        # 1b. Metode koneksi LAN/WIRELESS: deteksi interface aktif,
+        # prioritaskan sesuai pilihan, periksa konektivitas ke ONT.
+        # Konfigurasi jaringan komputer TIDAK diubah; pilihan hanya
+        # menentukan interface untuk ARP + binding source Telnet.
+        source_address = None
+        if method is not None:
+            if method not in METHODS:
+                result["alasan"] = ("Metode koneksi tidak dikenal: %r "
+                                    "(pilih lan/wireless)" % (method,))
+                self._step(steps, "metode_koneksi", "GAGAL",
+                           result["alasan"])
+                return result
+            ifaces = interfaces if interfaces is not None \
+                else self._detect_interfaces()
+            for iface in ifaces:
+                self._step(
+                    steps, "interface_terdeteksi",
+                    "AKTIF" if iface.get("active") else "TIDAK_AKTIF",
+                    "%s [%s] IP komputer=%s" % (
+                        iface.get("name"), iface.get("kind"),
+                        ", ".join(iface.get("ipv4", [])) or "-"))
+            pilihan = choose_interface(ifaces, method, ont_ip=ip)
+            chosen = pilihan["interface"]
+            result["interface_terpilih"] = (
+                chosen["name"] if chosen else None)
+            result["ip_komputer"] = pilihan["ip_komputer"]
+            source_address = pilihan["ip_komputer"]
+            self._step(steps, "metode_koneksi",
+                       "OK" if pilihan["sesuai_pilihan"] else "FALLBACK",
+                       "metode=%s interface=%s IP komputer=%s IP ONT=%s. %s"
+                       % (METHOD_LABEL[method],
+                          result["interface_terpilih"] or "-",
+                          result["ip_komputer"] or "-", ip,
+                          pilihan["catatan"]))
+            konektivitas = self._check_connectivity(
+                ip, source_address=source_address)
+            result["konektivitas"] = konektivitas
+            self._step(steps, "konektivitas_ont",
+                       "OK" if konektivitas["terhubung"] else "TIDAK_MENJAWAB",
+                       "TCP23=%s TCP80=%s ping=%s. %s" % (
+                           konektivitas["tcp_23"], konektivitas["tcp_80"],
+                           konektivitas["ping"], konektivitas["catatan"]))
         if not result["mac"]:
-            # Deteksi MAC dari ARP sistem SEBELUM koneksi Telnet.
-            # Informasi/identitas saja, tidak pernah jadi password.
-            mac_info = detect_mac(ip)
+            # Deteksi MAC dari ARP sistem SEBELUM koneksi Telnet,
+            # diprioritaskan dari interface terpilih. Informasi/
+            # identitas saja, tidak pernah jadi password.
+            try:
+                mac_info = self._detect_mac(
+                    ip, interface_ip=result["ip_komputer"])
+            except TypeError:
+                mac_info = self._detect_mac(ip)
             if mac_info["mac"]:
                 result["mac"] = mac_info["mac"]
                 self._step(steps, "deteksi_mac_arp", "OK",
@@ -145,18 +220,37 @@ class UnlockRunner:
                                 "atau menebak kredensial.")
             self._step(steps, "autentikasi", "GAGAL", result["alasan"])
             return result
-        # 3. Koneksi + login Telnet
-        client = self._factory(ip)
+        # 3. Koneksi + login Telnet lewat jaringan terpilih
+        # (binding source address = IP komputer interface terpilih
+        # bila valid; bila binding gagal, laporkan lalu coba tanpa
+        # binding — konfigurasi jaringan tidak diubah).
+        client = self._make_client(ip, source_address)
         try:
             banner = client.connect()
             login_resp = client.login(username, password)
         except TelnetError as e:
-            result["alasan"] = str(e)
-            self._step(steps, "koneksi_telnet", "GAGAL", str(e))
-            return result
+            if source_address and "Binding source address" in str(e):
+                self._step(steps, "binding_interface", "GAGAL",
+                           str(e) + " Mencoba tanpa binding.")
+                source_address = None
+                client = self._make_client(ip, None)
+                try:
+                    banner = client.connect()
+                    login_resp = client.login(username, password)
+                except TelnetError as e2:
+                    result["alasan"] = str(e2)
+                    self._step(steps, "koneksi_telnet", "GAGAL", str(e2))
+                    return result
+            else:
+                result["alasan"] = str(e)
+                self._step(steps, "koneksi_telnet", "GAGAL", str(e))
+                return result
         self._step(steps, "koneksi_telnet", "OK",
-                   "terhubung dan login terkirim; keberhasilan dinilai "
-                   "dari respons perangkat")
+                   "terhubung ke %s dari IP komputer %s (interface %s) "
+                   "dan login terkirim; keberhasilan dinilai dari "
+                   "respons perangkat" % (
+                       ip, source_address or "default",
+                       result["interface_terpilih"] or "-"))
         try:
             # 4. Identifikasi dari banner/respons apa adanya
             detected = detect_from_banner((banner or "") + "\n" + (login_resp or ""))
@@ -209,8 +303,8 @@ class UnlockRunner:
                        % len(result["perintah_dikirim"]))
         finally:
             client.close()
-        # 9. Putus + sambung ulang untuk verifikasi
-        client2 = self._factory(ip)
+        # 9. Putus + sambung ulang untuk verifikasi (jaringan sama)
+        client2 = self._make_client(ip, source_address)
         try:
             banner2 = client2.connect()
             resp2 = client2.login(username, password)
@@ -255,6 +349,11 @@ def main(argv=None):
     ap.add_argument("--password-stdin", action="store_true",
                     help="Baca password satu baris dari stdin (dipakai "
                          "GUI/BAT executor; password tidak lewat argumen)")
+    ap.add_argument("--method", choices=list(METHODS), default="lan",
+                    help="Metode koneksi: lan (Ethernet, prioritas "
+                         "interface kabel) atau wireless (Wi-Fi, "
+                         "prioritas interface nirkabel). Konfigurasi "
+                         "jaringan komputer tidak diubah.")
     ap.add_argument("--confirm", action="store_true",
                     help="Konfirmasi perubahan (hanya berlaku bila profil "
                          "SUPPORTED_VERIFIED)")
@@ -268,7 +367,7 @@ def main(argv=None):
     result = UnlockRunner().run(
         ip=args.ip, mac=args.mac, username=args.username, password=password,
         config_path=args.config, backup_dir=args.backup_dir,
-        confirm=args.confirm)
+        confirm=args.confirm, method=args.method)
     print(json.dumps(result, indent=1, ensure_ascii=False, default=str), flush=True)
     print("STATUS AKHIR:", result["status"],
           "| permanen:", result["permanen"])

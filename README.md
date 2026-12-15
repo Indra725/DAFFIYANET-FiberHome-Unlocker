@@ -89,3 +89,20 @@ MAC tidak dijadikan password dan tidak ada login dengan password
 turunan MAC. Batasan: ARP hanya terisi bila ONT satu LAN/subnet
 dan pernah berkomunikasi dengan komputer ini (ping/buka web UI
 dulu); bila belum terbaca, isi MAC manual.
+
+## Metode koneksi LAN / WIRELESS (UNLOCK IDN_XL)
+Di GUI ada pilihan **LAN (Ethernet)** atau **WIRELESS (Wi-Fi)** dan
+tombol **DETEKSI INTERFACE**. Aplikasi membaca interface jaringan
+aktif dari sistem (Windows `ipconfig`, Linux `ip addr`),
+mengklasifikasikannya Ethernet vs Wi-Fi, menampilkan IP komputer
+per interface dan IP ONT di dashboard/log, lalu memeriksa
+konektivitas ke ONT (TCP 23/80 + ping sistem bila tersedia).
+Pilihan diteruskan ke `unlock_idn_xl.bat`/`telnet_runner.py`
+sebagai `--method lan|wireless`. Runner memprioritaskan interface
+sesuai pilihan untuk deteksi MAC ARP dan binding source address
+Telnet (IP komputer interface terpilih; bila binding gagal,
+dilaporkan lalu dicoba tanpa binding). Bila interface sesuai
+pilihan tidak aktif, dipakai fallback interface aktif lain dengan
+catatan di log. **Konfigurasi jaringan komputer tidak pernah
+diubah otomatis.** Sesudah terhubung, identifikasi model/firmware
+dan gate profil NEEDS_VALIDATION berjalan seperti sebelumnya.

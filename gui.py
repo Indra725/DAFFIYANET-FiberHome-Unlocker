@@ -18,6 +18,8 @@ from analyzer import analyze_config, compare_configs, inspect_firmware
 from compat import load_profiles
 from inspector import inspect_cli, analyze_help_text
 from executor import run_unlock_executor
+from network import (METHOD_LABEL, check_connectivity, choose_interface,
+                     detect_interfaces)
 import json as _json
 
 BG="#0b1220"; CARD="#121c2e"; ACCENT="#0a84ff"; TEXT="#e8eef7"; MUTED="#93a5bd"
@@ -43,6 +45,22 @@ class App:
         self.mac=self._field(form,"MAC Address","")
         self.user=self._field(form,"Username","")
         self.pw=self._field(form,"Password","",show="*")
+        # Pilihan metode koneksi UNLOCK IDN_XL: LAN (Ethernet) atau
+        # WIRELESS (Wi-Fi). Pilihan diteruskan ke BAT/runner sebagai
+        # --method lan|wireless; konfigurasi jaringan komputer tidak
+        # diubah, hanya interface yang diprioritaskan.
+        method_row=tk.Frame(form,bg=CARD); method_row.pack(fill="x",padx=16,pady=6)
+        tk.Label(method_row,text="Metode koneksi",width=14,anchor="w",
+                 bg=CARD,fg=TEXT).pack(side="left")
+        self.method=tk.StringVar(value="lan")
+        for value,label in (("lan","LAN (Ethernet)"),
+                            ("wireless","WIRELESS (Wi-Fi)")):
+            tk.Radiobutton(method_row,text=label,value=value,
+                           variable=self.method,bg=CARD,fg=TEXT,
+                           selectcolor=BG,activebackground=CARD,
+                           activeforeground=TEXT,
+                           command=self.on_method_change).pack(side="left",padx=6)
+        self._btn(method_row,"DETEKSI INTERFACE",self.on_detect_interfaces)
         btns=tk.Frame(self.root,bg=BG); btns.pack(fill="x",padx=24)
         self._btn(btns,"CONNECT",self.on_connect)
         self._btn(btns,"DETECT DEVICE",self.on_detect)
@@ -60,7 +78,10 @@ class App:
                           ("firmware","Firmware"),("preconfig","Preconfig saat ini"),
                           ("target","Target"),("compat","Kompatibilitas"),
                           ("backup","Status backup"),("progress","Progres unlock"),
-                          ("mac","MAC ONT"),("mac6","MAC 6 digit terakhir")]:
+                          ("mac","MAC ONT"),("mac6","MAC 6 digit terakhir"),
+                          ("method","Metode koneksi"),("interface","Interface"),
+                          ("ip_komputer","IP komputer"),("ip_ont","IP ONT"),
+                          ("konektivitas","Konektivitas ONT")]:
             row=tk.Frame(dash,bg=CARD); row.pack(fill="x",padx=16,pady=2)
             tk.Label(row,text=label,width=20,anchor="w",bg=CARD,fg=MUTED).pack(side="left")
             val=tk.Label(row,text="-",bg=CARD,fg=TEXT); val.pack(side="left")
@@ -226,24 +247,72 @@ class App:
         text=pathlib.Path(src).read_text(errors="replace")
         r=analyze_help_text(text)
         self._log("[ANALISIS HELP OFFLINE] "+_json.dumps(r,indent=1,ensure_ascii=False))
+    def on_method_change(self):
+        method=self.method.get()
+        self._set_dash("method",METHOD_LABEL[method])
+        self._log("[METODE KONEKSI] Dipilih: "+METHOD_LABEL[method]+
+                  ". Interface itu yang diprioritaskan; konfigurasi "
+                  "jaringan komputer tidak diubah.")
+        self.on_detect_interfaces()
+    def on_detect_interfaces(self):
+        method=self.method.get(); ip=self.ip.get().strip()
+        def work():
+            self._set_status("deteksi interface "+METHOD_LABEL[method]+" ...")
+            self._set_dash("method",METHOD_LABEL[method])
+            self._set_dash("ip_ont",ip)
+            ifaces=detect_interfaces()
+            if not ifaces:
+                self._log("[INTERFACE] Tidak ada interface terbaca dari sistem.")
+            for iface in ifaces:
+                self._log("[INTERFACE] %s [%s] %s IP komputer=%s" % (
+                    iface["name"],iface["kind"],
+                    "AKTIF" if iface["active"] else "tidak aktif",
+                    ", ".join(iface["ipv4"]) or "-"))
+            pilihan=choose_interface(ifaces,method,ont_ip=ip)
+            chosen=pilihan["interface"]
+            self._set_dash("interface",
+                           chosen["name"] if chosen else "tidak ada aktif")
+            self._set_dash("ip_komputer",pilihan["ip_komputer"] or "-")
+            self._log("[INTERFACE] Terpilih untuk %s: %s, IP komputer=%s, "
+                      "IP ONT=%s. %s" % (
+                          METHOD_LABEL[method],
+                          chosen["name"] if chosen else "-",
+                          pilihan["ip_komputer"] or "-",ip,
+                          pilihan["catatan"]))
+            konektivitas=check_connectivity(
+                ip,source_address=pilihan["ip_komputer"])
+            self._set_dash("konektivitas",
+                           "terhubung" if konektivitas["terhubung"]
+                           else "tidak menjawab")
+            self._log("[KONEKTIVITAS] IP ONT=%s TCP23=%s TCP80=%s ping=%s. %s"
+                      % (ip,konektivitas["tcp_23"],konektivitas["tcp_80"],
+                         konektivitas["ping"],konektivitas["catatan"]))
+            self._set_status("interface: "+(chosen["name"] if chosen else "-"))
+        self._run(work)
     def on_unlock(self):
         ip=self.ip.get().strip(); mac=self.mac.get().strip() or None
-        user=self.user.get(); pw=self.pw.get()
+        user=self.user.get(); pw=self.pw.get(); method=self.method.get()
         if not user or not pw:
             messagebox.showwarning("UNLOCK IDN_XL",
                 "Isi username dan password Telnet sah milik kamu dulu.")
             return
         if not messagebox.askyesno("UNLOCK IDN_XL",
-                "Jalankan aksi UNLOCK IDN_XL ke "+ip+"?\n"
+                "Jalankan aksi UNLOCK IDN_XL ke "+ip+" lewat "+
+                METHOD_LABEL[method]+"?\n"
                 "Selama profil NEEDS_VALIDATION, tidak ada command "
                 "perubahan yang dikirim."):
             return
         self.logger._redact.add_secret(pw)
+        self._set_dash("method",METHOD_LABEL[method])
+        self._set_dash("ip_ont",ip)
         def work():
-            self._set_dash("progress","UNLOCK IDN_XL berjalan (BAT executor)...")
+            self._set_dash("progress","UNLOCK IDN_XL berjalan (BAT executor, "+
+                           METHOD_LABEL[method]+")...")
+            self._set_status("UNLOCK IDN_XL via "+METHOD_LABEL[method]+" ...")
             try:
                 r=run_unlock_executor(
                     ip=ip,mac=mac,username=user,password=pw,confirm=True,
+                    method=method,
                     on_line=lambda line: self._log(line))
             except Exception as e:
                 self._log("[UNLOCK IDN_XL] Gagal menjalankan executor: "+str(e))

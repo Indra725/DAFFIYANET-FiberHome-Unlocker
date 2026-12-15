@@ -7,9 +7,19 @@ class TelnetError(Exception):
     pass
 
 class TelnetClient:
-    def __init__(self, host, port=23, timeout=8, sock_factory=None):
+    def __init__(self, host, port=23, timeout=8, sock_factory=None,
+                 source_address=None):
         self.host=host; self.port=port; self.timeout=timeout
-        self._factory=sock_factory or (lambda: socket.create_connection((host,port),timeout=timeout))
+        # source_address: IP komputer pada interface terpilih (LAN/
+        # WIRELESS). Binding hanya bila diberikan; ini tidak mengubah
+        # konfigurasi jaringan komputer.
+        self.source_address=source_address
+        def default_factory():
+            kw={}
+            if source_address:
+                kw["source_address"]=(source_address,0)
+            return socket.create_connection((host,port),timeout=timeout,**kw)
+        self._factory=sock_factory or default_factory
         self.sock=None; self.banner=""
     @property
     def is_connected(self):
@@ -27,6 +37,12 @@ class TelnetClient:
                 f"Port {self.port} di {self.host} menolak koneksi. "
                 "Telnet kemungkinan tertutup oleh ACL/firmware.")
         except OSError as e:
+            if self.source_address and getattr(e,"errno",None) in (
+                    99,100,49,10049,10051):  # EADDRNOTAVAIL dkk.
+                raise TelnetError(
+                    f"Binding source address {self.source_address} "
+                    f"(interface terpilih) gagal: {e}. IP itu mungkin "
+                    "sudah tidak aktif di interface tersebut.")
             raise TelnetError(
                 f"Tidak bisa terhubung ke {self.host}:{self.port}. "
                 f"Cek jaringan lokal. Detail: {e}")

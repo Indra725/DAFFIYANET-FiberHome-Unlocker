@@ -10,8 +10,14 @@ REM saat dijalankan dari GUI. Password TIDAK ditulis di file ini
 REM dan tidak lewat argumen: runner memintanya secara interaktif.
 REM
 REM Contoh pakai:
-REM   unlock_idn_xl.bat --ip 192.168.1.1 --mac AA:BB:CC:DD:EE:FF --username admin
+REM   unlock_idn_xl.bat --ip 192.168.1.1 --mac AA:BB:CC:DD:EE:FF --username admin --method lan
+REM   unlock_idn_xl.bat --ip 192.168.1.1 --username admin --method wireless
 REM   unlock_idn_xl.bat --ip 192.168.1.1 --username admin --config usrconfig_conf.bin --backup-dir backups
+REM
+REM --method lan memprioritaskan interface Ethernet, --method
+REM wireless memprioritaskan interface Wi-Fi (deteksi interface
+REM aktif, IP komputer/IP ONT, cek konektivitas, ARP, dan binding
+REM source Telnet). Konfigurasi jaringan komputer TIDAK diubah.
 REM
 REM Selama profil di unlock_profiles.json berstatus
 REM NEEDS_VALIDATION, runner berhenti tanpa mengirim command
