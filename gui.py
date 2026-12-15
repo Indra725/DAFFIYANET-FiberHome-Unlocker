@@ -17,7 +17,7 @@ from engine import DryRunEngine
 from analyzer import analyze_config, compare_configs, inspect_firmware
 from compat import load_profiles
 from inspector import inspect_cli, analyze_help_text
-from telnet_runner import UnlockRunner
+from executor import run_unlock_executor
 import json as _json
 
 BG="#0b1220"; CARD="#121c2e"; ACCENT="#0a84ff"; TEXT="#e8eef7"; MUTED="#93a5bd"
@@ -48,8 +48,9 @@ class App:
         self._btn(btns,"DETECT DEVICE",self.on_detect)
         self._btn(btns,"BACKUP CONFIG",self.on_backup)
         self._btn(btns,"RESTORE CONFIG",self.on_restore)
-        # Tombol UNLOCK IDN_XL menjalankan telnet_runner.UnlockRunner,
-        # kode yang sama dengan unlock_idn_xl.bat. Selama profil
+        # Tombol UNLOCK IDN_XL menjalankan unlock_idn_xl.bat sebagai
+        # subprocess eksekutor otomatis (fallback telnet_runner.py di
+        # non-Windows); log di-stream real-time ke GUI. Selama profil
         # NEEDS_VALIDATION, runner berhenti tanpa mengirim command.
         self._btn(btns,"UNLOCK IDN_XL",self.on_unlock)
         tk.Label(self.root,text=UNLOCK_REASON,bg=BG,fg="#e0a800",
@@ -239,27 +240,21 @@ class App:
             return
         self.logger._redact.add_secret(pw)
         def work():
-            self._set_dash("progress","UNLOCK IDN_XL berjalan...")
+            self._set_dash("progress","UNLOCK IDN_XL berjalan (BAT executor)...")
             try:
-                r=UnlockRunner(logger=self.logger).run(
-                    ip=ip,mac=mac,username=user,password=pw,confirm=True)
+                r=run_unlock_executor(
+                    ip=ip,mac=mac,username=user,password=pw,confirm=True,
+                    on_line=lambda line: self._log(line))
             except Exception as e:
-                self._log("[UNLOCK IDN_XL] Gagal: "+str(e))
+                self._log("[UNLOCK IDN_XL] Gagal menjalankan executor: "+str(e))
                 self._set_dash("progress","GAGAL")
                 self._set_status("UNLOCK IDN_XL gagal")
                 return
             finally:
                 self.root.after(0,lambda: self.pw.delete(0,"end"))
-            if r["model_terdeteksi"]: self._set_dash("model",r["model_terdeteksi"])
-            if r["firmware_terdeteksi"]: self._set_dash("firmware",r["firmware_terdeteksi"])
-            if r["preconfig_terdeteksi"]: self._set_dash("preconfig",r["preconfig_terdeteksi"])
             self._set_dash("compat",r["status"])
-            self._set_dash("progress",r["status"]+" | permanen: "+str(r["permanen"]))
+            self._set_dash("progress",r["status"]+" (exit_code="+str(r["exit_code"])+")")
             self._set_status("UNLOCK IDN_XL: "+r["status"])
-            self._log("[UNLOCK IDN_XL] status="+r["status"]
-                      +" perintah_dikirim="+str(r["perintah_dikirim"])
-                      +" permanen="+str(r["permanen"])
-                      +(" alasan="+r["alasan"] if r["alasan"] else ""))
         self._run(work)
 
     def on_backup(self):

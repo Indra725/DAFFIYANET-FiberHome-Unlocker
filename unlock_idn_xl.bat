@@ -2,8 +2,11 @@
 REM ============================================================
 REM DAFFIYANET FiberHome Unlocker - aksi UNLOCK IDN_XL (Windows)
 REM
-REM Menjalankan telnet_runner.py yang sama dengan tombol
-REM UNLOCK IDN_XL di GUI. Password TIDAK ditulis di file ini
+REM Eksekutor otomatis tombol UNLOCK IDN_XL di GUI: GUI menjalankan
+REM file BAT ini sebagai subprocess, IP/MAC/username sebagai argumen,
+REM password satu baris lewat stdin (--password-stdin), dan seluruh
+REM output di-stream ke log GUI. DAFFIYANET_NO_PAUSE=1 mematikan pause
+REM saat dijalankan dari GUI. Password TIDAK ditulis di file ini
 REM dan tidak lewat argumen: runner memintanya secara interaktif.
 REM
 REM Contoh pakai:
@@ -20,16 +23,16 @@ cd /d "%~dp0"
 where python >nul 2>nul
 if errorlevel 1 (
   echo Python tidak ditemukan. Instal Python 3 dari python.org lalu coba lagi.
-  pause
+  if not defined DAFFIYANET_NO_PAUSE pause
   exit /b 1
 )
 
-python telnet_runner.py %*
+python -u telnet_runner.py %*
 set RC=%ERRORLEVEL%
 
 if "%RC%"=="0" echo UNLOCK IDN_XL: BERHASIL dan terverifikasi.
 if "%RC%"=="2" echo UNLOCK IDN_XL: NEEDS_VALIDATION - belum ada profil berdokumentasi resmi, tidak ada command dikirim.
 if "%RC%"=="1" echo UNLOCK IDN_XL: GAGAL - lihat alasan di output di atas.
 
-pause
+if not defined DAFFIYANET_NO_PAUSE pause
 exit /b %RC%

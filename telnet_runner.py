@@ -35,6 +35,7 @@ import backup as backup_mod
 from engine import detect_from_banner
 from logger import get_logger
 from telnet_client import TelnetClient, TelnetError
+from fiberhome import detect_mac
 
 PROFILES_PATH = pathlib.Path(__file__).with_name("unlock_profiles.json")
 MAC_RE = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
@@ -120,6 +121,20 @@ class UnlockRunner:
             self._step(steps, "deteksi_input", "GAGAL", result["alasan"])
             return result
         ip = ip.strip(); result["ip"] = ip
+        if not result["mac"]:
+            # Deteksi MAC dari ARP sistem SEBELUM koneksi Telnet.
+            # Informasi/identitas saja, tidak pernah jadi password.
+            mac_info = detect_mac(ip)
+            if mac_info["mac"]:
+                result["mac"] = mac_info["mac"]
+                self._step(steps, "deteksi_mac_arp", "OK",
+                           "MAC %s (6 digit terakhir %s) dari ARP; "
+                           "informasi saja, bukan password" % (
+                               mac_info["mac"],
+                               mac_info["mac_6_digit_terakhir"]))
+            else:
+                self._step(steps, "deteksi_mac_arp", "BELUM_TERBACA",
+                           mac_info["catatan"])
         self._step(steps, "deteksi_input", "OK",
                    "ip=%s mac=%s (MAC hanya identitas, tidak dipakai "
                    "untuk password)" % (ip, result["mac"] or "-"))
@@ -237,18 +252,24 @@ def main(argv=None):
     ap.add_argument("--config", default=None,
                     help="File config hasil ekspor resmi untuk dibackup")
     ap.add_argument("--backup-dir", default=None, help="Folder backup")
+    ap.add_argument("--password-stdin", action="store_true",
+                    help="Baca password satu baris dari stdin (dipakai "
+                         "GUI/BAT executor; password tidak lewat argumen)")
     ap.add_argument("--confirm", action="store_true",
                     help="Konfirmasi perubahan (hanya berlaku bila profil "
                          "SUPPORTED_VERIFIED)")
     args = ap.parse_args(argv)
     # Password TIDAK lewat argumen (tercatat di history/proses):
     # diminta interaktif dan tidak pernah dicetak.
-    password = getpass.getpass("Password Telnet (tidak ditampilkan): ")
+    if args.password_stdin:
+        password = sys.stdin.readline().rstrip("\r\n")
+    else:
+        password = getpass.getpass("Password Telnet (tidak ditampilkan): ")
     result = UnlockRunner().run(
         ip=args.ip, mac=args.mac, username=args.username, password=password,
         config_path=args.config, backup_dir=args.backup_dir,
         confirm=args.confirm)
-    print(json.dumps(result, indent=1, ensure_ascii=False, default=str))
+    print(json.dumps(result, indent=1, ensure_ascii=False, default=str), flush=True)
     print("STATUS AKHIR:", result["status"],
           "| permanen:", result["permanen"])
     if result["status"] == "BERHASIL":
