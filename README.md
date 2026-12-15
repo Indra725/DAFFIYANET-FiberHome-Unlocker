@@ -79,3 +79,13 @@ Tombol TELNET COMMAND INSPECTOR (sesudah CONNECT + login sah) hanya mengirim `he
   dengan status NEEDS_VALIDATION dan tidak mengirim command apa pun.
 - Bila eksekusi suatu saat jalan, runner putus + sambung ulang dan
   hanya menyatakan BERHASIL/permanen bila IDN_XL terbaca sesudahnya.
+
+## Deteksi MAC ONT (ARP)
+Tombol DETECT DEVICE membaca MAC ONT dari tabel ARP sistem
+(Windows `arp -a`, Linux `ip neigh`/`arp -n`) untuk IP yang
+dimasukkan, sebelum koneksi Telnet, lalu menampilkan MAC lengkap
+dan 6 digit terakhirnya di dashboard sebagai informasi saja.
+MAC tidak dijadikan password dan tidak ada login dengan password
+turunan MAC. Batasan: ARP hanya terisi bila ONT satu LAN/subnet
+dan pernah berkomunikasi dengan komputer ini (ping/buka web UI
+dulu); bila belum terbaca, isi MAC manual.

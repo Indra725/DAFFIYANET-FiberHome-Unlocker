@@ -10,7 +10,7 @@ from tkinter import filedialog, messagebox
 
 from logger import get_logger
 from telnet_client import TelnetClient, TelnetError
-from fiberhome import tcp_open, parse_banner
+from fiberhome import tcp_open, parse_banner, detect_mac
 from preconfig import UNLOCK_ENABLED, UNLOCK_REASON
 import backup as backup_mod
 from engine import DryRunEngine
@@ -58,7 +58,8 @@ class App:
         for key,label in [("telnet","Status Telnet"),("model","Model ONT"),
                           ("firmware","Firmware"),("preconfig","Preconfig saat ini"),
                           ("target","Target"),("compat","Kompatibilitas"),
-                          ("backup","Status backup"),("progress","Progres unlock")]:
+                          ("backup","Status backup"),("progress","Progres unlock"),
+                          ("mac","MAC ONT"),("mac6","MAC 6 digit terakhir")]:
             row=tk.Frame(dash,bg=CARD); row.pack(fill="x",padx=16,pady=2)
             tk.Label(row,text=label,width=20,anchor="w",bg=CARD,fg=MUTED).pack(side="left")
             val=tk.Label(row,text="-",bg=CARD,fg=TEXT); val.pack(side="left")
@@ -124,6 +125,18 @@ class App:
             open23=tcp_open(ip,23); open80=tcp_open(ip,80)
             self._log(f"TCP 23 Telnet: {'terbuka' if open23 else 'tertutup'}")
             self._log(f"TCP 80 Web UI: {'terbuka' if open80 else 'tertutup'}")
+            # Deteksi MAC dari ARP sistem sebelum Telnet; informasi saja,
+            # bukan password. Login tetap kredensial pengguna.
+            mac_info=detect_mac(ip)
+            if mac_info["mac"]:
+                self._log(f"MAC ONT (ARP): {mac_info['mac']} | 6 digit terakhir: {mac_info['mac_6_digit_terakhir']}")
+                self._set_dash("mac",mac_info["mac"])
+                self._set_dash("mac6",mac_info["mac_6_digit_terakhir"])
+                self.root.after(0,lambda m=mac_info["mac"]: (self.mac.delete(0,"end"), self.mac.insert(0,m)))
+            else:
+                self._log("MAC ONT: belum terbaca dari ARP. "+mac_info["catatan"])
+                self._set_dash("mac","belum terbaca dari ARP")
+                self._set_dash("mac6","-")
             banner=self.client.banner if self.client else ""
             info=parse_banner(banner)
             self._log(f"Model terdeteksi: {info['model_terdeteksi'] or 'tidak terbukti dari banner'}")
