@@ -22,7 +22,9 @@ from network import (METHOD_LABEL, check_connectivity, choose_interface,
                      detect_interfaces)
 import json as _json
 
-BG="#0b1220"; CARD="#121c2e"; ACCENT="#0a84ff"; TEXT="#e8eef7"; MUTED="#93a5bd"
+BG="#070d1a"; CARD="#101a2e"; CARD2="#16233c"; BORDER="#22365c"
+ACCENT="#00c2ff"; GREEN="#00d084"; VIOLET="#7c5cff"; AMBER="#ffb020"
+TEXT="#eef4ff"; MUTED="#8fa3c4"; FONT="Segoe UI"
 
 class App:
     def __init__(self, root):
@@ -32,86 +34,93 @@ class App:
         self.dash={}
         self.logger=get_logger(callback=self._log_line)
         root.title("DAFFIYANET FiberHome Unlocker")
-        root.geometry("860x640")
+        root.geometry("1180x1100")
+        root.minsize(1040,980)
         root.configure(bg=BG)
         self._build()
         self._log("Aplikasi siap. " + UNLOCK_REASON)
+    def _card(self,parent,title):
+        outer=tk.Frame(parent,bg=BORDER); outer.pack(fill="x",padx=22,pady=5)
+        inner=tk.Frame(outer,bg=CARD); inner.pack(fill="x",padx=1,pady=1)
+        tk.Label(inner,text=title,font=(FONT,10,"bold"),bg=CARD,fg=ACCENT).pack(anchor="w",padx=18,pady=(9,2))
+        return inner
     def _build(self):
-        title=tk.Label(self.root,text="DAFFIYANET",font=("Arial",26,"bold"),bg=BG,fg=TEXT)
-        title.pack(pady=(18,0))
-        tk.Label(self.root,text="FiberHome Unlocker — versi aman",bg=BG,fg=MUTED).pack()
-        form=tk.Frame(self.root,bg=CARD); form.pack(fill="x",padx=24,pady=16)
-        self.ip=self._field(form,"IP Address","192.168.1.1")
-        self.mac=self._field(form,"MAC Address","")
-        self.user=self._field(form,"Username","")
-        self.pw=self._field(form,"Password","",show="*")
-        # Pilihan metode koneksi UNLOCK IDN_XL: LAN (Ethernet) atau
-        # WIRELESS (Wi-Fi). Pilihan diteruskan ke BAT/runner sebagai
-        # --method lan|wireless; konfigurasi jaringan komputer tidak
-        # diubah, hanya interface yang diprioritaskan.
-        method_row=tk.Frame(form,bg=CARD); method_row.pack(fill="x",padx=16,pady=6)
-        tk.Label(method_row,text="Metode koneksi",width=14,anchor="w",
-                 bg=CARD,fg=TEXT).pack(side="left")
+        header=tk.Frame(self.root,bg="#0a1730"); header.pack(fill="x")
+        tk.Frame(header,bg=ACCENT,height=4).pack(fill="x")
+        h=tk.Frame(header,bg="#0a1730"); h.pack(fill="x",padx=26,pady=11)
+        logo=tk.Label(h,text=" D ",font=(FONT,24,"bold"),bg=ACCENT,fg="#04121f",padx=10,pady=4)
+        logo.pack(side="left",padx=(0,16))
+        box=tk.Frame(h,bg="#0a1730"); box.pack(side="left")
+        tk.Label(box,text="DAFFIYANET",font=(FONT,27,"bold"),bg="#0a1730",fg=TEXT).pack(anchor="w")
+        tk.Label(box,text="FiberHome Unlocker \u2014 versi aman  \u00b7  HG6145D2 / F1 / X6",font=(FONT,11),bg="#0a1730",fg=MUTED).pack(anchor="w")
+        tk.Label(h,text="\u25cf  NEEDS_VALIDATION",font=(FONT,10,"bold"),bg="#2a2107",fg=AMBER,padx=12,pady=7).pack(side="right")
+        form=self._card(self.root,"KONEKSI ONT")
+        grid=tk.Frame(form,bg=CARD); grid.pack(fill="x",padx=18,pady=6)
+        grid.columnconfigure(1,weight=1); grid.columnconfigure(3,weight=1)
+        self.ip=self._field(grid,"IP Address","192.168.1.1",0,0)
+        self.mac=self._field(grid,"MAC Address","",0,2)
+        self.user=self._field(grid,"Username","",1,0)
+        self.pw=self._field(grid,"Password","",1,2,show="*")
+        method_row=tk.Frame(form,bg=CARD); method_row.pack(fill="x",padx=18,pady=(2,10))
+        tk.Label(method_row,text="Metode koneksi",font=(FONT,10,"bold"),bg=CARD,fg=TEXT).pack(side="left",padx=(0,12))
         self.method=tk.StringVar(value="lan")
-        for value,label in (("lan","LAN (Ethernet)"),
-                            ("wireless","WIRELESS (Wi-Fi)")):
-            tk.Radiobutton(method_row,text=label,value=value,
-                           variable=self.method,bg=CARD,fg=TEXT,
-                           selectcolor=BG,activebackground=CARD,
-                           activeforeground=TEXT,
-                           command=self.on_method_change).pack(side="left",padx=6)
-        self._btn(method_row,"DETEKSI INTERFACE",self.on_detect_interfaces)
-        btns=tk.Frame(self.root,bg=BG); btns.pack(fill="x",padx=24)
-        self._btn(btns,"CONNECT",self.on_connect)
-        self._btn(btns,"DETECT DEVICE",self.on_detect)
-        self._btn(btns,"BACKUP CONFIG",self.on_backup)
-        self._btn(btns,"RESTORE CONFIG",self.on_restore)
-        # Tombol UNLOCK IDN_XL menjalankan unlock_idn_xl.bat sebagai
-        # subprocess eksekutor otomatis (fallback telnet_runner.py di
-        # non-Windows); log di-stream real-time ke GUI. Selama profil
-        # NEEDS_VALIDATION, runner berhenti tanpa mengirim command.
-        self._btn(btns,"UNLOCK IDN_XL",self.on_unlock)
-        tk.Label(self.root,text=UNLOCK_REASON,bg=BG,fg="#e0a800",
-                 wraplength=800,justify="left").pack(padx=24,pady=10,anchor="w")
-        dash=tk.Frame(self.root,bg=CARD); dash.pack(fill="x",padx=24,pady=(0,8))
-        for key,label in [("telnet","Status Telnet"),("model","Model ONT"),
-                          ("firmware","Firmware"),("preconfig","Preconfig saat ini"),
-                          ("target","Target"),("compat","Kompatibilitas"),
-                          ("backup","Status backup"),("progress","Progres unlock"),
-                          ("mac","MAC ONT"),("mac6","MAC 6 digit terakhir"),
-                          ("method","Metode koneksi"),("interface","Interface"),
-                          ("ip_komputer","IP komputer"),("ip_ont","IP ONT"),
-                          ("konektivitas","Konektivitas ONT")]:
-            row=tk.Frame(dash,bg=CARD); row.pack(fill="x",padx=16,pady=2)
-            tk.Label(row,text=label,width=20,anchor="w",bg=CARD,fg=MUTED).pack(side="left")
-            val=tk.Label(row,text="-",bg=CARD,fg=TEXT); val.pack(side="left")
+        for value,label in (("lan","LAN (Ethernet)"),("wireless","WIRELESS (Wi-Fi)")):
+            tk.Radiobutton(method_row,text=label,value=value,variable=self.method,
+                           font=(FONT,10,"bold"),bg=CARD2,fg=TEXT,selectcolor=ACCENT,
+                           activebackground=CARD2,activeforeground=TEXT,indicatoron=0,
+                           relief="flat",padx=16,pady=8,command=self.on_method_change).pack(side="left",padx=4)
+        self._btn(method_row,"DETEKSI INTERFACE",self.on_detect_interfaces,ACCENT)
+        actions=self._card(self.root,"AKSI")
+        btns=tk.Frame(actions,bg=CARD); btns.pack(fill="x",padx=18,pady=(2,6))
+        self._btn(btns,"CONNECT",self.on_connect,GREEN)
+        self._btn(btns,"DETECT DEVICE",self.on_detect,ACCENT)
+        self._btn(btns,"BACKUP CONFIG",self.on_backup,VIOLET)
+        self._btn(btns,"RESTORE CONFIG",self.on_restore,VIOLET)
+        self._btn(btns,"UNLOCK IDN_XL",self.on_unlock,AMBER,"#241a00")
+        self._btn(btns,"SIMULASI UNLOCK (dry-run)",self.on_simulate,"#33456b")
+        tk.Label(actions,text="\u26a0  "+UNLOCK_REASON,font=(FONT,9),bg="#1d1808",fg="#ffd166",
+                 wraplength=1060,justify="left",padx=12,pady=8).pack(fill="x",padx=18,pady=(2,10))
+        dash_card=self._card(self.root,"DASHBOARD PERANGKAT")
+        dash=tk.Frame(dash_card,bg=CARD); dash.pack(fill="x",padx=18,pady=(2,10))
+        dash.columnconfigure(1,weight=1); dash.columnconfigure(3,weight=1)
+        items=[("telnet","Status Telnet"),("model","Model ONT"),("firmware","Firmware"),
+               ("preconfig","Preconfig saat ini"),("target","Target"),("compat","Kompatibilitas"),
+               ("backup","Status backup"),("progress","Progres unlock"),("mac","MAC ONT"),
+               ("mac6","MAC 6 digit terakhir"),("method","Metode koneksi"),("interface","Interface"),
+               ("ip_komputer","IP komputer"),("ip_ont","IP ONT"),("konektivitas","Konektivitas ONT")]
+        for i,(key,label) in enumerate(items):
+            r,c=divmod(i,2)
+            tk.Label(dash,text=label,font=(FONT,9),bg=CARD,fg=MUTED,anchor="w").grid(row=r,column=c*2,sticky="w",padx=(0,10),pady=3)
+            val=tk.Label(dash,text="-",font=(FONT,10,"bold"),bg=CARD2,fg=TEXT,anchor="w",padx=10,pady=3)
+            val.grid(row=r,column=c*2+1,sticky="ew",padx=(0,18),pady=3)
             self.dash[key]=val
-        self.dash["target"].config(text="IDN_XL (NEEDS_VALIDATION)")
-        self._btn(btns,"SIMULASI UNLOCK (dry-run)",self.on_simulate)
-        btns2=tk.Frame(self.root,bg=BG); btns2.pack(fill="x",padx=24,pady=(6,0))
-        self._btn(btns2,"CONFIG ANALYZER",self.on_analyze)
-        self._btn(btns2,"PRECONFIG DETECTOR",self.on_analyze)
-        self._btn(btns2,"CONFIG COMPARATOR",self.on_compare)
-        self._btn(btns2,"FIRMWARE INSPECTOR",self.on_inspect)
-        self._btn(btns2,"COMPATIBILITY DB / IDN_XL PROFILE",self.on_profiles)
-        btns3=tk.Frame(self.root,bg=BG); btns3.pack(fill="x",padx=24,pady=(6,0))
-        self._btn(btns3,"TELNET COMMAND INSPECTOR",self.on_inspect_cli)
-        self._btn(btns3,"ANALISIS HELP OFFLINE",self.on_inspect_offline)
-        self.status=tk.Label(self.root,text="Status: belum terhubung",bg=BG,fg=MUTED)
-        self.status.pack(padx=24,anchor="w")
-        self.log=tk.Text(self.root,bg="#060b14",fg="#7ee2a8",height=16,
-                         font=("Consolas",10),relief="flat")
-        self.log.pack(fill="both",expand=True,padx=24,pady=12)
-    def _field(self,parent,label,default,show=None):
-        row=tk.Frame(parent,bg=CARD); row.pack(fill="x",padx=16,pady=6)
-        tk.Label(row,text=label,width=14,anchor="w",bg=CARD,fg=TEXT).pack(side="left")
-        e=tk.Entry(row,show=show,bg="#0b1220",fg=TEXT,insertbackground=TEXT,relief="flat")
-        e.insert(0,default); e.pack(side="left",fill="x",expand=True,ipady=6)
+        self.dash["target"].config(text="IDN_XL (NEEDS_VALIDATION)",fg=AMBER)
+        tools=self._card(self.root,"ANALISIS & INSPECTOR")
+        btns2=tk.Frame(tools,bg=CARD); btns2.pack(fill="x",padx=18,pady=(2,4))
+        self._btn(btns2,"CONFIG ANALYZER",self.on_analyze,"#14532d")
+        self._btn(btns2,"PRECONFIG DETECTOR",self.on_analyze,"#14532d")
+        self._btn(btns2,"CONFIG COMPARATOR",self.on_compare,"#14532d")
+        self._btn(btns2,"FIRMWARE INSPECTOR",self.on_inspect,"#3b2a6b")
+        btns3=tk.Frame(tools,bg=CARD); btns3.pack(fill="x",padx=18,pady=(0,10))
+        self._btn(btns3,"COMPATIBILITY DB / IDN_XL PROFILE",self.on_profiles,"#3b2a6b")
+        self._btn(btns3,"TELNET COMMAND INSPECTOR",self.on_inspect_cli,ACCENT)
+        self._btn(btns3,"ANALISIS HELP OFFLINE",self.on_inspect_offline,"#33456b")
+        self.status=tk.Label(self.root,text="Status: belum terhubung",font=(FONT,10,"bold"),bg=BG,fg=MUTED)
+        self.status.pack(padx=26,pady=(6,0),anchor="w")
+        log_outer=tk.Frame(self.root,bg=BORDER); log_outer.pack(fill="both",expand=True,padx=22,pady=(6,18))
+        self.log=tk.Text(log_outer,bg="#040a14",fg="#5eeaa0",height=7,font=("Consolas",10),
+                         relief="flat",insertbackground=TEXT,padx=12,pady=10)
+        self.log.pack(fill="both",expand=True,padx=1,pady=1)
+    def _field(self,parent,label,default,row=0,col=0,show=None):
+        tk.Label(parent,text=label,font=(FONT,10,"bold"),bg=CARD,fg=MUTED,anchor="w").grid(row=row,column=col,sticky="w",padx=(0,10),pady=6)
+        e=tk.Entry(parent,show=show,font=(FONT,11),bg="#0a1426",fg=TEXT,insertbackground=ACCENT,
+                   relief="flat",highlightthickness=1,highlightbackground=BORDER,highlightcolor=ACCENT)
+        e.insert(0,default); e.grid(row=row,column=col+1,sticky="ew",padx=(0,22),pady=6,ipady=6)
         return e
-    def _btn(self,parent,text,cmd):
-        b=tk.Button(parent,text=text,command=cmd,bg=ACCENT,fg="white",
-                    relief="flat",padx=14,pady=10,font=("Arial",10,"bold"))
-        b.pack(side="left",padx=4); return b
+    def _btn(self,parent,text,cmd,color=ACCENT,fg="white"):
+        b=tk.Button(parent,text=text,command=cmd,bg=color,fg=fg,relief="flat",borderwidth=0,
+                    padx=15,pady=8,font=(FONT,10,"bold"),activebackground=color,activeforeground=fg,cursor="hand2")
+        b.pack(side="left",padx=4,pady=3); return b
     def _log_line(self,line):
         self.root.after(0,lambda: (self.log.insert("end",line+"\n"), self.log.see("end")))
     def _log(self,msg): self.logger.info(msg)
