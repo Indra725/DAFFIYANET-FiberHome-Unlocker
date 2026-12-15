@@ -1,0 +1,35 @@
+@echo off
+REM ============================================================
+REM DAFFIYANET FiberHome Unlocker - aksi UNLOCK IDN_XL (Windows)
+REM
+REM Menjalankan telnet_runner.py yang sama dengan tombol
+REM UNLOCK IDN_XL di GUI. Password TIDAK ditulis di file ini
+REM dan tidak lewat argumen: runner memintanya secara interaktif.
+REM
+REM Contoh pakai:
+REM   unlock_idn_xl.bat --ip 192.168.1.1 --mac AA:BB:CC:DD:EE:FF --username admin
+REM   unlock_idn_xl.bat --ip 192.168.1.1 --username admin --config usrconfig_conf.bin --backup-dir backups
+REM
+REM Selama profil di unlock_profiles.json berstatus
+REM NEEDS_VALIDATION, runner berhenti tanpa mengirim command
+REM perubahan apa pun (exit code 2).
+REM ============================================================
+setlocal
+cd /d "%~dp0"
+
+where python >nul 2>nul
+if errorlevel 1 (
+  echo Python tidak ditemukan. Instal Python 3 dari python.org lalu coba lagi.
+  pause
+  exit /b 1
+)
+
+python telnet_runner.py %*
+set RC=%ERRORLEVEL%
+
+if "%RC%"=="0" echo UNLOCK IDN_XL: BERHASIL dan terverifikasi.
+if "%RC%"=="2" echo UNLOCK IDN_XL: NEEDS_VALIDATION - belum ada profil berdokumentasi resmi, tidak ada command dikirim.
+if "%RC%"=="1" echo UNLOCK IDN_XL: GAGAL - lihat alasan di output di atas.
+
+pause
+exit /b %RC%

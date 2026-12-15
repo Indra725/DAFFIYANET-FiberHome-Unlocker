@@ -61,3 +61,21 @@ python -m pytest tests -q
 
 ## Telnet Command Inspector
 Tombol TELNET COMMAND INSPECTOR (sesudah CONNECT + login sah) hanya mengirim `help` lalu `?`, mencatat output apa adanya, dan menganalisis command/kata kunci yang benar-benar tercantum. ANALISIS HELP OFFLINE menganalisis file teks output help tanpa koneksi. Lihat TELNET_CLI_RESEARCH.md.
+
+## Aksi UNLOCK IDN_XL (Windows, gated)
+- `unlock_idn_xl.bat` menjalankan `telnet_runner.py`; tombol
+  UNLOCK IDN_XL di GUI menjalankan runner yang sama.
+- Input: IP + MAC dari hasil deteksi (MAC hanya identitas, TIDAK
+  dipakai untuk menurunkan/menebak password), username/password
+  Telnet sah yang dimasukkan pengguna (password diminta interaktif
+  di CLI, tidak lewat argumen, tidak masuk log).
+- Runner login Telnet, mengidentifikasi model/firmware/preconfig
+  dari banner/respons apa adanya, memeriksa profil di
+  `unlock_profiles.json`, dan membackup file config lokal bila dipilih.
+- Eksekusi perubahan + simpan permanen HANYA bila profil berstatus
+  SUPPORTED_VERIFIED dengan dokumentasi resmi dan daftar perintah
+  terisi dari dokumentasi itu. Saat ini semua profil
+  NEEDS_VALIDATION dengan perintah kosong, jadi runner berhenti
+  dengan status NEEDS_VALIDATION dan tidak mengirim command apa pun.
+- Bila eksekusi suatu saat jalan, runner putus + sambung ulang dan
+  hanya menyatakan BERHASIL/permanen bila IDN_XL terbaca sesudahnya.
