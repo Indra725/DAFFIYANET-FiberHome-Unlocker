@@ -1,0 +1,54 @@
+{
+  "version": 2,
+  "catatan": "Database kompatibilitas FiberHome. Dukungan IDN_XL semua NEEDS_VALIDATION: riset 2026-12-16 (RISET_PRECONFIG_RESMI.md) tidak menemukan dokumentasi resmi publik FiberHome/operator tentang perubahan preconfig pada model/firmware ini; sumber yang ada hanya komunitas. Belum ada uji fisik unlock. Jangan menyamakan perintah antar-model/firmware.",
+  "profiles": [
+    {
+      "model": "HG6145D2",
+      "hardware_version": null,
+      "firmware_version": "RP4742",
+      "config_version": null,
+      "preconfig_saat_ini": null,
+      "dukungan_idn_xl": "NEEDS_VALIDATION",
+      "metode_konfigurasi_resmi": "Web UI resmi + Telnet manual dengan kredensial pengguna",
+      "status_pengujian": "NOT_TESTED_PHYSICAL",
+      "catatan": "Model prioritas Indra. Menu Add WAN terkunci di firmware operator menurut video yang ditinjau; metode ganti preconfig belum terverifikasi resmi.",
+      "riset_dokumentasi_resmi": "Tidak ditemukan dokumentasi resmi perubahan preconfig (2026-12-16); lihat RISET_PRECONFIG_RESMI.md"
+    },
+    {
+      "model": "HG6145F1",
+      "hardware_version": "WKE2.094.424A01",
+      "firmware_version": "RP4307",
+      "config_version": null,
+      "preconfig_saat_ini": null,
+      "dukungan_idn_xl": "NEEDS_VALIDATION",
+      "metode_konfigurasi_resmi": "Web UI resmi + Telnet manual dengan kredensial pengguna",
+      "status_pengujian": "NOT_TESTED_PHYSICAL",
+      "catatan": "Hardware version terverifikasi dari Device Information unit Indra. GUI RP4307 tidak menampilkan Uplink Settings.",
+      "riset_dokumentasi_resmi": "Tidak ditemukan dokumentasi resmi perubahan preconfig (2026-12-16); lihat RISET_PRECONFIG_RESMI.md"
+    },
+    {
+      "model": "HG6145F1",
+      "hardware_version": null,
+      "firmware_version": "RP4423",
+      "config_version": null,
+      "preconfig_saat_ini": null,
+      "dukungan_idn_xl": "NEEDS_VALIDATION",
+      "metode_konfigurasi_resmi": "Web UI resmi + Telnet manual dengan kredensial pengguna",
+      "status_pengujian": "NOT_TESTED_PHYSICAL",
+      "catatan": "Custom webui terverifikasi komunitas untuk RP4423, bukan RP4307. Tetap bukan bukti dukungan IDN_XL.",
+      "riset_dokumentasi_resmi": "Tidak ditemukan dokumentasi resmi perubahan preconfig (2026-12-16); lihat RISET_PRECONFIG_RESMI.md"
+    },
+    {
+      "model": "HG6145X6",
+      "hardware_version": null,
+      "firmware_version": null,
+      "config_version": null,
+      "preconfig_saat_ini": null,
+      "dukungan_idn_xl": "NEEDS_VALIDATION",
+      "metode_konfigurasi_resmi": "Web UI resmi + Telnet manual dengan kredensial pengguna",
+      "status_pengujian": "NOT_TESTED_PHYSICAL",
+      "catatan": "Firmware persis belum dicatat; jangan samakan perintah dengan HG6145D2/F1.",
+      "riset_dokumentasi_resmi": "Tidak ditemukan dokumentasi resmi perubahan preconfig (2026-12-16); lihat RISET_PRECONFIG_RESMI.md"
+    }
+  ]
+}
